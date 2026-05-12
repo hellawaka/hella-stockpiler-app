@@ -90,7 +90,7 @@ for xfile in files:
 Version = "1.6.3"
 
 StockpilerWindow = Tk()
-StockpilerWindow.title('Stockpiler ' + Version)
+StockpilerWindow.title('HELLA4EVER Stockpiler ' + Version)
 # Window width is based on generated UI.  If buttons change, width should change here.
 StockpilerWindow.geometry("537x600")
 # Width locked since button array doesn't adjust dynamically
@@ -116,6 +116,7 @@ class menu(object):
 	Location = StringVar()
 	StockpileType = StringVar()
 	ScannedBy = StringVar()
+	UploadStatus = StringVar()
 	LastScanPayload = ""
 	LastScanImagePath = ""
 	CSVExport = IntVar()
@@ -149,6 +150,7 @@ menu.scanctrl.set(0)
 menu.scanalt.set(0)
 menu.debug.set(0)
 menu.experimentalResizing.set(0)
+menu.UploadStatus.set("Statut: prêt")
 
 s = ttk.Style()
 s.theme_use('alt')
@@ -182,6 +184,8 @@ s.map("TRadiobutton", foreground=[('!active', 'grey75'),('pressed', 'black'), ('
 	  background=[ ('!active','black'),('pressed', 'grey15'), ('active', 'white'),
 				   ('selected', 'cyan'), ('alternate', 'pink')])
 s.configure("TLabel", background="black", foreground="grey75")
+s.configure("HellaBrand.TLabel", background="black", foreground="#ff7a18")
+s.configure("HellaStatus.TLabel", background="black", foreground="#8be28b")
 
 
 global hotkey
@@ -258,7 +262,16 @@ def load_image_and_scan():
 		return
 	menu.LastScanImagePath = file_path
 	print("[HELLA] Loaded image:", file_path)
+	menu.UploadStatus.set("Statut: image chargée, scan en cours...")
 	SearchImage("import", loaded)
+
+
+def set_upload_status(message, is_error=False):
+	menu.UploadStatus.set(f"Statut: {message}")
+	if is_error:
+		s.configure("HellaStatus.TLabel", background="black", foreground="#ff6b6b")
+	else:
+		s.configure("HellaStatus.TLabel", background="black", foreground="#8be28b")
 
 # Load contents of ItemNumbering.csv into items.data
 # Adds all fields (columns) even though only a few are used
@@ -1109,16 +1122,25 @@ def ItemScan(screen, garbage):
 					if not target_url.endswith("/api/stockpiler/scans"):
 						target_url = target_url.rstrip("/") + "/api/stockpiler/scans"
 					r = requests.post(target_url, json=requestObj, timeout=10)
-					response = r.json()
+					response = r.json() if r.content else {}
 					print("=============== [HELLA Bot Link: Sending to Server] ===============")
 					if response.get("success"):
 						print("[HELLA Bot Link] Scan envoyé avec succès.")
+						set_upload_status("envoyé avec succès")
 					else:
-						print("[HELLA Bot Link] Erreur bot:", response.get("error", "unknown_error"))
+						error_code = response.get("error", "unknown_error")
+						print("[HELLA Bot Link] Erreur bot:", error_code)
+						if error_code == "invalid_secret":
+							set_upload_status("secret invalide", True)
+						elif error_code in ("invalid_payload", "missing_items", "missing_stockpile_name", "invalid_item_quantity"):
+							set_upload_status("payload invalide", True)
+						else:
+							set_upload_status(f"erreur bot: {error_code}", True)
 					print("=============== [HELLA Bot Link: End of Request] ===============")
 				except Exception as e:
 					print("[HELLA Bot Link] Erreur réseau vers le bot")
 					print("Exception: ", e)
+					set_upload_status("erreur réseau", True)
 
 
 			if menu.XLSXExport.get() == 1:
@@ -1422,6 +1444,12 @@ def CreateButtons(self):
 
 	SettingsFrame.columnconfigure(0, weight=1)
 	SettingsFrame.columnconfigure(7, weight=1)
+	BrandLabel = ttk.Label(SettingsFrame, text="HELLA4EVER Stockpiler", style="HellaBrand.TLabel")
+	BrandLabel.grid(row=menu.iconrow, column=0, columnspan=5, pady=3)
+	menu.iconrow += 1
+	StatusLabel = ttk.Label(SettingsFrame, textvariable=menu.UploadStatus, style="HellaStatus.TLabel")
+	StatusLabel.grid(row=menu.iconrow, column=0, columnspan=5, pady=2)
+	menu.iconrow += 1
 	GrabImageEntryLabel = ttk.Label(SettingsFrame, text="Grab Stockpile Image:")
 	GrabImageEntryLabel.grid(row=menu.iconrow, column=0)
 	GrabImageEntry = ttk.Entry(SettingsFrame, textvariable=menu.grabhotkey, width=10)
